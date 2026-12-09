@@ -115,6 +115,7 @@ AnnotationType = Literal[  # NB: Some of these are not supported yet
     "raster_layer",
     "mask",
     "keypoint",
+    "keypoint_3d",
     "tag",
     "line",
     "skeleton",
@@ -924,6 +925,46 @@ def make_keypoint(
     )
 
 
+def make_keypoint_3d(
+    class_name: str,
+    x: float,
+    y: float,
+    z: float,
+    subs: Optional[List[SubAnnotation]] = None,
+    slot_names: Optional[List[str]] = None,
+) -> Annotation:
+    """
+    Creates and returns a 3D keypoint annotation. A 3D keypoint has one position in a
+    volume (DICOM or NIfTI) and no frames.
+
+    Parameters
+    ----------
+    class_name : str
+        The name of the class for this ``Annotation``.
+    x : float
+        The ``x`` voxel index of the point.
+    y : float
+        The ``y`` voxel index of the point.
+    z : float
+        The ``z`` voxel index of the point.
+    subs : Optional[List[SubAnnotation]], default: None
+        List of ``SubAnnotation``s for this ``Annotation``.
+    slot_names : Optional[List[str]], default: None
+        Slot names associated with this ``Annotation``.
+
+    Returns
+    -------
+    Annotation
+        A 3D keypoint ``Annotation``.
+    """
+    return Annotation(
+        AnnotationClass(class_name, "keypoint_3d"),
+        {"x": x, "y": y, "z": z},
+        subs or [],
+        slot_names=slot_names or [],
+    )
+
+
 def make_line(
     class_name: str,
     path: List[Point],
@@ -1196,51 +1237,6 @@ def make_table(
     return Annotation(
         AnnotationClass(class_name, "table"),
         {"bounding_box": bounding_box, "cells": cells},
-        subs or [],
-        slot_names=slot_names or [],
-    )
-
-
-def make_simple_table(
-    class_name: str,
-    bounding_box: BoundingBox,
-    col_offsets: List[float],
-    row_offsets: List[float],
-    subs: Optional[List[SubAnnotation]] = None,
-    slot_names: Optional[List[str]] = None,
-) -> Annotation:
-    """
-    Creates and returns a simple table annotation.
-
-    Parameters
-    ----------
-    class_name : str
-        The name of the class for this ``Annotation``.
-
-    bounding_box : BoundingBox
-        Bounding box that wraps around the table.
-
-    col_offsets : List[float]
-        List of floats representing the column offsets.
-
-    row_offsets : List[float]
-        List of floats representing the row offsets.
-
-    subs : Optional[List[SubAnnotation]], default: None
-        List of ``SubAnnotation``\\s for this ``Annotation``.
-
-    Returns
-    -------
-    Annotation
-        A simple table ``Annotation``.
-    """
-    return Annotation(
-        AnnotationClass(class_name, "simple_table"),
-        {
-            "bounding_box": bounding_box,
-            "col_offsets": col_offsets,
-            "row_offsets": row_offsets,
-        },
         subs or [],
         slot_names=slot_names or [],
     )
