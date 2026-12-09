@@ -70,7 +70,7 @@ numpy = ">=1.26.4,<3"
 orjson = "^3.8.5"
 pillow = [
     { version = "^12.1.1", python = ">=3.10,<3.11" },
-    { version = ">=12.1.1,<14.0.0", python = ">=3.11" },
+    { version = "^13.0.0", python = ">=3.11" },
 ]
 pydantic = "^2.0.0"
 python = ">=3.10,<3.14"

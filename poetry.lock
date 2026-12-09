@@ -3983,4 +3983,4 @@ test = ["flake8-pyproject", "pytest", "python-dotenv", "responses"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.10,<3.14"
-content-hash = "22680fd4c59b0977f35e30794c1f7cff8110aa2ba1cce55dbfd47ec3d43e8819"
+content-hash = "9b656cf8ea22933e26ffcd841f2f3ef6785eb5c29b53edb26e2f41deff06ea00"
