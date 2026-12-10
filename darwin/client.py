@@ -1,12 +1,14 @@
 import json
 import logging
 import os
+import re
+import threading
 import zlib
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from logging import Logger
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional, Union, cast
+from typing import Dict, Iterator, List, Optional, Set, Union, cast
 
 import requests
 from requests import Response
@@ -174,14 +176,24 @@ def _url_without_query(retry_state: RetryCallState) -> str:
     return str(exception.response.url).split("?", 1)[0]
 
 
+# Files already announced as being prepared: their frames wait silently.
+# ponytail: per process, so a long-lived client announces a file once ever.
+_announced_waits: Set[str] = set()
+_announced_waits_lock = threading.Lock()
+
+
 def _log_retry(retry_state: RetryCallState) -> None:
     if _retry_after_seconds(retry_state) is None:
         log_retry_error(retry_state)
         return
+    # Every frame of a file being prepared waits on it: announce the file, not each frame.
+    file_url = re.sub(r"/sections/[^/]+$", "", _url_without_query(retry_state))
+    with _announced_waits_lock:
+        if file_url in _announced_waits:
+            return
+        _announced_waits.add(file_url)
     wait = retry_state.next_action.sleep  # type: ignore[union-attr]
-    print(
-        f"Waiting for {_url_without_query(retry_state)} to be prepared, retry in {wait:.0f}s"
-    )
+    print(f"Waiting for {file_url} to be prepared, retry in {wait:.0f}s")
 
 
 def _raise_retries_exhausted(retry_state: RetryCallState) -> None:
