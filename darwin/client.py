@@ -1,12 +1,14 @@
 import json
 import logging
 import os
+import re
+import uuid
 import zlib
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from logging import Logger
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional, Union, cast
+from typing import Dict, Iterator, List, MutableMapping, Optional, Union, cast
 
 import requests
 from requests import Response
@@ -174,14 +176,30 @@ def _url_without_query(retry_state: RetryCallState) -> str:
     return str(exception.response.url).split("?", 1)[0]
 
 
+# Files already announced as being prepared: their frames wait silently.
+# exhaust_generator swaps in a fresh store per pull, shared by its pool workers.
+_announced_waits: MutableMapping[str, str] = {}
+
+
+def use_announced_waits(store: MutableMapping[str, str]) -> None:
+    global _announced_waits
+    _announced_waits = store
+
+
+def _announce_wait(file_url: str, wait: float) -> None:
+    token = uuid.uuid4().hex
+    if _announced_waits.setdefault(file_url, token) != token:
+        return
+    print(f"Waiting for {file_url} to be prepared, retry in {wait:.0f}s", flush=True)
+
+
 def _log_retry(retry_state: RetryCallState) -> None:
     if _retry_after_seconds(retry_state) is None:
         log_retry_error(retry_state)
         return
-    wait = retry_state.next_action.sleep  # type: ignore[union-attr]
-    print(
-        f"Waiting for {_url_without_query(retry_state)} to be prepared, retry in {wait:.0f}s"
-    )
+    # Every frame of a file being prepared waits on it: announce the file, not each frame.
+    file_url = re.sub(r"/sections/[^/]+$", "", _url_without_query(retry_state))
+    _announce_wait(file_url, retry_state.next_action.sleep)  # type: ignore[union-attr]
 
 
 def _raise_retries_exhausted(retry_state: RetryCallState) -> None:
