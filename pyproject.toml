@@ -69,7 +69,10 @@ jsonschema = "^4.0.0"
 # Exact pin: meteorjson is a temporary fork, so each new version is reviewed before darwin-py ships it.
 meteorjson = "3.13.0"
 numpy = ">=1.26.4,<3"
-pillow = "^12.1.1"
+pillow = [
+    { version = "^12.1.1", python = ">=3.10,<3.11" },
+    { version = "^13.0.0", python = ">=3.11" },
+]
 pydantic = "^2.0.0"
 python = ">=3.10,<3.14"
 pyyaml = "^6.0.1"
