@@ -4,7 +4,7 @@ from typing import Dict, Iterator, List, Optional, Tuple
 from uuid import uuid4
 
 import numpy as np
-import orjson as json
+import meteorjson as json
 from upolygon import find_contours, rle_decode
 
 import darwin.datatypes as dt

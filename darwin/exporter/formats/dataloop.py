@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Any, Dict, Iterable
 
-import orjson as json
+import meteorjson as json
 
 import darwin.datatypes as dt
 
