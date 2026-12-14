@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Dict
 from unittest.mock import MagicMock, patch
 
-import orjson as json
+import meteorjson as json
 import pytest
 import responses
 from pydantic import ValidationError

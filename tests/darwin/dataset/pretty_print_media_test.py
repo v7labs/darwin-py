@@ -259,7 +259,7 @@ def test_failed_trace_edit_retains_annotation_bytes(tmp_path):
 
 
 def test_default_media_callbacks_keep_existing_serialization(tmp_path):
-    import orjson
+    import meteorjson
 
     path, images = _media_annotation(tmp_path)
     expected = json.loads(path.read_bytes())
@@ -275,7 +275,7 @@ def test_default_media_callbacks_keep_existing_serialization(tmp_path):
             source["local_path"] = str(
                 images / "nested/item.jpg" / slot["slot_name"] / source["file_name"]
             )
-    assert path.read_bytes() == orjson.dumps(expected, orjson.OPT_INDENT_2)
+    assert path.read_bytes() == meteorjson.dumps(expected, meteorjson.OPT_INDENT_2)
 
 
 @pytest.mark.parametrize("multi_processed", [False, True])

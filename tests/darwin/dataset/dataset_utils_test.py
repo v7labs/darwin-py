@@ -5,7 +5,7 @@ from typing import Dict
 from unittest.mock import MagicMock, patch
 from zipfile import ZipFile
 
-import orjson as json
+import meteorjson as json
 import pytest
 
 from darwin.dataset.split_manager import split_dataset
@@ -87,7 +87,7 @@ def parsed_annotation_file():
     }
 
 
-@patch("orjson.loads", return_value=parsed_annotation_file())
+@patch("meteorjson.loads", return_value=parsed_annotation_file())
 @patch("pathlib.Path.open", return_value=open_resource_file())
 def test_compute_distributions(parse_file_mock, open_mock):
     value = compute_distributions(Path("test"), Path("split"), partitions=["train"])

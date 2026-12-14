@@ -22,7 +22,7 @@ from typing import (
 
 import json_stream
 import numpy as np
-import orjson as json
+import meteorjson as json
 import requests
 from json_stream.base import PersistentStreamingJSONList, PersistentStreamingJSONObject
 from jsonschema import validators

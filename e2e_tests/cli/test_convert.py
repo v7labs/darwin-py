@@ -2,7 +2,7 @@ import sys
 from os.path import dirname
 from pathlib import Path
 
-import orjson as json
+import meteorjson as json
 import pytest
 import xml.etree.ElementTree as ET
 

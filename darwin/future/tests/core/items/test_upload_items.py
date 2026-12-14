@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Dict, Generator, List, Tuple
 from unittest.mock import MagicMock, Mock, patch
 
-import orjson as json
+import meteorjson as json
 import pytest
 import responses
 

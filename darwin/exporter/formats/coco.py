@@ -5,7 +5,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 from zlib import crc32
 
 import numpy as np
-import orjson as json
+import meteorjson as json
 from upolygon import draw_polygon, rle_encode
 
 import darwin.datatypes as dt

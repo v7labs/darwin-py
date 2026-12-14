@@ -21,7 +21,7 @@ from typing import (
 )
 
 import numpy as np
-import orjson as json
+import meteorjson as json
 import requests
 from PIL import Image
 from rich.console import Console
