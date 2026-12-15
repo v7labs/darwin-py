@@ -31,6 +31,9 @@ jobs:
       # Pull request code runs in this job, so egress is limited to GitHub,
       # PyPI, the OS package sources and the public schema bucket the tests
       # read. Harden Runner enforces the policy on Ubuntu, macOS and Windows.
+      # Some Ubuntu runners use AWS regional mirrors and HTTPS package sources
+      # (*.ec2.archive.ubuntu.com, archive/security.ubuntu.com:443), so those are
+      # allowed too, or installing ffmpeg fails on them.
       # The runner user keeps sudo, which the install steps need, so on Ubuntu
       # this contains dependency and accidental egress rather than code that
       # sets out to lift it. The boundary for hostile pull request code is the
@@ -41,6 +44,8 @@ jobs:
           egress-policy: block
           allowed-endpoints: >
             api.github.com:443
+            *.ec2.archive.ubuntu.com:80
+            archive.ubuntu.com:443
             archive.ubuntu.com:80
             azure.archive.ubuntu.com:80
             codeload.github.com:443
@@ -59,6 +64,7 @@ jobs:
             pypi.org:443
             raw.githubusercontent.com:443
             release-assets.githubusercontent.com:443
+            security.ubuntu.com:443
             security.ubuntu.com:80
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
