@@ -20,6 +20,12 @@ on:
         required: true
       E2E_TEAM:
         required: true
+      # The Windows leg runs in its own team, so the two legs running at the
+      # same time cannot clear each other's classes and datasets.
+      E2E_API_KEY_WINDOWS:
+        required: false
+      E2E_TEAM_WINDOWS:
+        required: false
       E2E_VIDEO_AWS_ROLE:
         required: true
       E2E_STORAGE_NAME:
@@ -102,14 +108,26 @@ jobs:
           role-session-name: darwin-py-e2e-tests
           aws-region: ${{ secrets.E2E_STORAGE_REGION }}
 
+      - name: Require a separate e2e team for Windows
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        env:
+          E2E_API_KEY_WINDOWS: ${{ secrets.E2E_API_KEY_WINDOWS }}
+          E2E_TEAM_WINDOWS: ${{ secrets.E2E_TEAM_WINDOWS }}
+        run: |
+          if [[ -z "$E2E_API_KEY_WINDOWS" || -z "$E2E_TEAM_WINDOWS" ]]; then
+            echo "::error::Set the E2E_TEAM_WINDOWS and E2E_API_KEY_WINDOWS secrets: the Windows e2e leg needs its own team, or it clashes with the Ubuntu leg."
+            exit 1
+          fi
+
       # Each test mostly waits on the server, so 10 run at once (pytest-xdist).
       # The controller process sets up and tears down the shared team data once.
       - name: Run Tests
         run: poetry run pytest e2e_tests -n 10 --durations=15 --reruns 3 --reruns-delay 10 -W ignore::DeprecationWarning
         env:
-          E2E_API_KEY: ${{ secrets.E2E_API_KEY }}
+          E2E_API_KEY: ${{ matrix.os == 'windows-latest' && secrets.E2E_API_KEY_WINDOWS || secrets.E2E_API_KEY }}
           E2E_ENVIRONMENT: ${{ secrets.E2E_ENVIRONMENT }}
-          E2E_TEAM: ${{ secrets.E2E_TEAM }}
+          E2E_TEAM: ${{ matrix.os == 'windows-latest' && secrets.E2E_TEAM_WINDOWS || secrets.E2E_TEAM }}
           E2E_STORAGE_NAME: ${{ secrets.E2E_STORAGE_NAME }}
           AWS_REGION: ${{ secrets.E2E_STORAGE_REGION }}
 

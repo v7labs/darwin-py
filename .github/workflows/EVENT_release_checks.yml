@@ -92,6 +92,8 @@ jobs:
       E2E_API_KEY: ${{ secrets.E2E_API_KEY }}
       E2E_ENVIRONMENT: ${{ secrets.E2E_ENVIRONMENT }}
       E2E_TEAM: ${{ secrets.E2E_TEAM }}
+      E2E_API_KEY_WINDOWS: ${{ secrets.E2E_API_KEY_WINDOWS }}
+      E2E_TEAM_WINDOWS: ${{ secrets.E2E_TEAM_WINDOWS }}
       E2E_VIDEO_AWS_ROLE: ${{ secrets.E2E_VIDEO_AWS_ROLE }}
       E2E_STORAGE_NAME: ${{ secrets.E2E_STORAGE_NAME }}
       E2E_STORAGE_REGION: ${{ secrets.E2E_STORAGE_REGION }}

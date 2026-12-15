@@ -241,7 +241,11 @@ def export_release(
         f"{base_url}/api/v2/teams/{team_slug}/datasets/{dataset_slug}/exports"
     )
     ready = False
+    # An export that never completes fails the test instead of hanging the run.
+    deadline = time.time() + 600
     while not ready:
+        if time.time() > deadline:
+            raise TimeoutError(f"Export {release_name} did not complete in 10 minutes")
         sleep(5)
         print("Trying to get release...")
         response = requests.get(list_export_url, headers=headers)
