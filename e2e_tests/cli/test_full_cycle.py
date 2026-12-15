@@ -226,8 +226,11 @@ def test_full_cycle_nifti(
     local_dataset.register_read_only_items(config_values, item_type)
     wait_until_items_processed(config_values, local_dataset.id, timeout=60)
 
+    # --yes: the mask1/mask2 classes in this data don't come from setup, so a
+    # fresh team (e.g. the Windows leg's own team) has to create them here
+    # instead of blocking on the "create classes?" prompt.
     result = run_cli_command(
-        f"darwin dataset import {local_dataset.name} {annotation_format} {annotations_import_dir}"
+        f"darwin dataset import {local_dataset.name} {annotation_format} {annotations_import_dir} --yes"
     )
     assert_cli(result, 0)
 
