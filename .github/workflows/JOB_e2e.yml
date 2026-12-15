@@ -105,7 +105,7 @@ jobs:
       # Each test mostly waits on the server, so 10 run at once (pytest-xdist).
       # The controller process sets up and tears down the shared team data once.
       - name: Run Tests
-        run: poetry run pytest e2e_tests -n 10 --reruns 3 --reruns-delay 10 -W ignore::DeprecationWarning
+        run: poetry run pytest e2e_tests -n 10 --durations=15 --reruns 3 --reruns-delay 10 -W ignore::DeprecationWarning
         env:
           E2E_API_KEY: ${{ secrets.E2E_API_KEY }}
           E2E_ENVIRONMENT: ${{ secrets.E2E_ENVIRONMENT }}

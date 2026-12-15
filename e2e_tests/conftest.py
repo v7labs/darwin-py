@@ -20,6 +20,7 @@ from e2e_tests.exceptions import E2EEnvironmentVariableNotSet
 from e2e_tests.helpers import SERVER_WAIT_TIME, new_dataset  # noqa: F401
 from e2e_tests.objects import ConfigValues, E2EDataset
 from e2e_tests.setup_tests import (
+    run_tag,
     setup_annotation_classes,
     setup_datasets,
     setup_item_level_properties,
@@ -73,10 +74,12 @@ def pytest_sessionstart(session: pytest.Session) -> None:
     environ["DARWIN_TEAM"] = team_slug
     environ["DARWIN_API_KEY"] = api_key
     setattr(pytest, "config_values", config)
+    # Fixes the run's dataset name tag before any xdist worker starts.
+    print(f"Run tag {run_tag()}")
 
     if _is_xdist_worker(session):
-        # Datasets this worker creates are archived by the controller's
-        # teardown, which removes every test_dataset_* dataset in the team.
+        # Datasets this worker creates carry the run tag, so the controller's
+        # teardown archives them.
         setattr(pytest, "datasets", [])
         setattr(pytest, "annotation_classes", [])
         setattr(pytest, "item_level_properties", [])
@@ -132,9 +135,11 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     config = ConfigValues(server=server, api_key=api_key, team_slug=team)
     assert isinstance(datasets, List)
     teardown_tests(config, datasets)
-    assert isinstance(annotation_classes, List)
-    teardown_annotation_classes(config, annotation_classes)
-    teardown_item_level_properties(config, item_level_properties)
+    # The annotation classes and item-level properties are team-wide, under
+    # fixed names that the test data uses, and the e2e legs for each OS run at
+    # the same time in the same team. Deleting them here can break the leg
+    # still running, so they stay until the next run clears and recreates them
+    # at its start.
 
 
 @pytest.fixture(
