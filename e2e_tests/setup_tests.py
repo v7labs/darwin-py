@@ -384,7 +384,8 @@ def delete_annotation_class(id: str, config: ConfigValues) -> None:
             None,
             api_key,
         )
-        if not response.ok:
+        # 404: another e2e run sharing the team deleted it first. It is gone either way.
+        if not response.ok and response.status_code != 404:
             raise E2EException(
                 f"Failed to delete annotation class {id} - {response.status_code} - {response.text}"
             )
@@ -408,7 +409,8 @@ def delete_item_level_property(id: str, config: ConfigValues) -> None:
     url = f"{host}/api/v2/teams/{team_slug}/properties/{id}"
     try:
         response = api_call("delete", url, None, api_key)
-        if not response.ok:
+        # 404: another e2e run sharing the team deleted it first. It is gone either way.
+        if not response.ok and response.status_code != 404:
             raise E2EException(
                 f"Failed to delete item-level property {id} - {response.status_code} - {response.text}"
             )
