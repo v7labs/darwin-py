@@ -52,9 +52,9 @@ jobs:
       - name: Free Disk space
         shell: bash
         if: matrix.os == 'ubuntu-latest'
+        # Takes 1 to 2.5 minutes, so it runs in the background while dependencies install.
         run: |
-          sudo rm -rf /usr/local/lib/android  # will release about 10 GB if you don't need Android
-          sudo rm -rf /usr/share/dotnet # will release about 20GB if you don't need .NET
+          nohup sudo rm -rf /usr/local/lib/android /usr/share/dotnet > /dev/null 2>&1 &
       - name: Harden Runner
         uses: step-security/harden-runner@05e31511f85b41b11d1cf0ef85d0992719546e2c # v2.21.0
         with:
@@ -102,8 +102,10 @@ jobs:
           role-session-name: darwin-py-e2e-tests
           aws-region: ${{ secrets.E2E_STORAGE_REGION }}
 
+      # Each test mostly waits on the server, so 10 run at once (pytest-xdist).
+      # The controller process sets up and tears down the shared team data once.
       - name: Run Tests
-        run: poetry run pytest e2e_tests --reruns 3 --reruns-delay 10 -W ignore::DeprecationWarning
+        run: poetry run pytest e2e_tests -n 10 --reruns 3 --reruns-delay 10 -W ignore::DeprecationWarning
         env:
           E2E_API_KEY: ${{ secrets.E2E_API_KEY }}
           E2E_ENVIRONMENT: ${{ secrets.E2E_ENVIRONMENT }}

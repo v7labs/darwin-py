@@ -35,6 +35,12 @@ def pytest_configure(config: pytest.Config) -> None:
     )
 
 
+def _is_xdist_worker(session: pytest.Session) -> bool:
+    """True in a pytest-xdist worker. The controller sets up and tears down the
+    team-wide data once, before the workers start and after they all finish."""
+    return hasattr(session.config, "workerinput")
+
+
 def pytest_sessionstart(session: pytest.Session) -> None:
     # Use dotenv values _if_ present
     dotenv_file_location: Path = Path(join(dirname(__file__), ".env")).resolve()
@@ -62,6 +68,20 @@ def pytest_sessionstart(session: pytest.Session) -> None:
     session.config.cache.set("team_slug", team_slug)
 
     config = ConfigValues(server=server, api_key=api_key, team_slug=team_slug)
+    # Set the environment variables for running CLI arguments
+    environ["DARWIN_BASE_URL"] = server
+    environ["DARWIN_TEAM"] = team_slug
+    environ["DARWIN_API_KEY"] = api_key
+    setattr(pytest, "config_values", config)
+
+    if _is_xdist_worker(session):
+        # Datasets this worker creates are archived by the controller's
+        # teardown, which removes every test_dataset_* dataset in the team.
+        setattr(pytest, "datasets", [])
+        setattr(pytest, "annotation_classes", [])
+        setattr(pytest, "item_level_properties", [])
+        return
+
     datasets = setup_datasets(config)
     # Ensure that there are no annotation classes or item-level properties before running tests
     teardown_annotation_classes(config, [])
@@ -72,17 +92,15 @@ def pytest_sessionstart(session: pytest.Session) -> None:
     setattr(pytest, "datasets", datasets)
     setattr(pytest, "annotation_classes", annotation_classes)
     setattr(pytest, "item_level_properties", item_level_properties)
-    setattr(pytest, "config_values", config)
-    # Set the environment variables for running CLI arguments
-    environ["DARWIN_BASE_URL"] = server
-    environ["DARWIN_TEAM"] = team_slug
-    environ["DARWIN_API_KEY"] = api_key
 
     print("Sleeping for 10 seconds to allow the server to catch up")
     sleep(SERVER_WAIT_TIME)
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    if _is_xdist_worker(session):
+        return
+
     if not isinstance(session.config.cache, pytest.Cache):
         raise TypeError("Pytest caching is not enabled, but E2E tests require it")
 

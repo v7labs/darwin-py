@@ -25,9 +25,9 @@ jobs:
       - name: Free Disk space
         shell: bash
         if: matrix.os == 'ubuntu-latest'
+        # Takes 1 to 2.5 minutes, so it runs in the background while dependencies install.
         run: |
-          sudo rm -rf /usr/local/lib/android  # will release about 10 GB if you don't need Android
-          sudo rm -rf /usr/share/dotnet # will release about 20GB if you don't need .NET
+          nohup sudo rm -rf /usr/local/lib/android /usr/share/dotnet > /dev/null 2>&1 &
       # Pull request code runs in this job, so egress is limited to GitHub,
       # PyPI, the OS package sources and the public schema bucket the tests
       # read. Harden Runner enforces the policy on Ubuntu, macOS and Windows.
@@ -74,11 +74,11 @@ jobs:
         with:
           timeout_minutes: 10
           max_attempts: 3
+          # pytest runs in this Python, not in a Poetry virtualenv, so only the
+          # pip install below matters. A Poetry install into .venv used to run
+          # first and went unused (on Python 3.13 it built numpy from source).
           command: |
-            bash -c "pip install poetry pytest && \
-                     poetry install --no-interaction --no-root -vvv --all-extras && \
-                     poetry install --no-interaction --no-root --all-extras -vvv && \
-                     pip install wheel && \
+            bash -c "pip install wheel && \
                      pip install --upgrade setuptools && \
                      pip install --editable '.[test,ml,medical,dev,ocv,storage_aws,storage_gcp,storage_azure]'"
 
