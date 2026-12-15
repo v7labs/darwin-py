@@ -38,7 +38,7 @@ gh release create vX.Y.Z --repo v7labs/darwin-py --target master --generate-note
 
 Publishing the release starts two workflows, one after the other:
 
-1. `release-checks` (`.github/workflows/EVENT_release_checks.yml`) rejects tags that are not `vX.Y.Z` or whose commit is not on `master`, runs the tests and the e2e suite (70 to 90 minutes), then starts the publish workflow on `master`.
+1. `release-checks` (`.github/workflows/EVENT_release_checks.yml`) rejects tags that are not `vX.Y.Z` or whose commit is not on `master`, then looks for the "Merge to master" run on the tagged commit. That run already tested the same commit, so when it is green the tests and e2e are not run again and the publish workflow starts within a couple of minutes. If it is still running, release-checks waits for it. Only if it failed, or there is none, does release-checks run the tests and the e2e suite itself (60 to 90 minutes) before it starts the publish workflow on `master`. Releasing a commit whose "Merge to master" run is green (step 1) is what keeps the release fast.
 2. `release` (`.github/workflows/EVENT_release.yml`, run name "Publish vX.Y.Z") runs from `master`, checks the tag again, builds the package and publishes it to PyPI.
 
 Only `master` can publish: the PyPI trusted publisher trusts `EVENT_release.yml` in the `pypi` environment, and only `master` can deploy to that environment. A branch with an edited copy of the workflow cannot publish.

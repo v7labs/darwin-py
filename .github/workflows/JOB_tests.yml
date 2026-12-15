@@ -25,12 +25,15 @@ jobs:
       - name: Free Disk space
         shell: bash
         if: matrix.os == 'ubuntu-latest'
+        # Takes 1 to 2.5 minutes, so it runs in the background while dependencies install.
         run: |
-          sudo rm -rf /usr/local/lib/android  # will release about 10 GB if you don't need Android
-          sudo rm -rf /usr/share/dotnet # will release about 20GB if you don't need .NET
+          nohup sudo rm -rf /usr/local/lib/android /usr/share/dotnet > /dev/null 2>&1 &
       # Pull request code runs in this job, so egress is limited to GitHub,
       # PyPI, the OS package sources and the public schema bucket the tests
       # read. Harden Runner enforces the policy on Ubuntu, macOS and Windows.
+      # Some Ubuntu runners use AWS regional mirrors and HTTPS package sources
+      # (*.ec2.archive.ubuntu.com, archive/security.ubuntu.com:443), so those are
+      # allowed too, or installing ffmpeg fails on them.
       # The runner user keeps sudo, which the install steps need, so on Ubuntu
       # this contains dependency and accidental egress rather than code that
       # sets out to lift it. The boundary for hostile pull request code is the
@@ -41,6 +44,8 @@ jobs:
           egress-policy: block
           allowed-endpoints: >
             api.github.com:443
+            *.ec2.archive.ubuntu.com:80
+            archive.ubuntu.com:443
             archive.ubuntu.com:80
             azure.archive.ubuntu.com:80
             codeload.github.com:443
@@ -59,6 +64,7 @@ jobs:
             pypi.org:443
             raw.githubusercontent.com:443
             release-assets.githubusercontent.com:443
+            security.ubuntu.com:443
             security.ubuntu.com:80
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -74,11 +80,11 @@ jobs:
         with:
           timeout_minutes: 10
           max_attempts: 3
+          # pytest runs in this Python, not in a Poetry virtualenv, so only the
+          # pip install below matters. A Poetry install into .venv used to run
+          # first and went unused (on Python 3.13 it built numpy from source).
           command: |
-            bash -c "pip install poetry pytest && \
-                     poetry install --no-interaction --no-root -vvv --all-extras && \
-                     poetry install --no-interaction --no-root --all-extras -vvv && \
-                     pip install wheel && \
+            bash -c "pip install wheel && \
                      pip install --upgrade setuptools && \
                      pip install --editable '.[test,ml,medical,dev,ocv,storage_aws,storage_gcp,storage_azure]'"
 
@@ -109,5 +115,12 @@ jobs:
         shell: bash # Stops Windows hosts from using PowerShell
         env:
           RUN_CLOUD_STORAGE_TESTS: "1"
+          # No proxy is used here. Without this, requests asks urllib whether to
+          # bypass a proxy for each test host, and Python 3.10.11 on macOS (the
+          # last 3.10 macOS build) resolves the host in DNS to decide. Harden
+          # Runner blocks lookups of the fake test hosts, so every mocked HTTP
+          # test waited about 30 seconds and the leg took an hour instead of 5
+          # minutes. A "*" here answers without a lookup.
+          NO_PROXY: "*"
         run: |
           python -m pytest

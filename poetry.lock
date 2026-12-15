@@ -721,6 +721,22 @@ typing-extensions = {version = ">=4.6.0", markers = "python_version < \"3.13\""}
 test = ["pytest (>=6)"]
 
 [[package]]
+name = "execnet"
+version = "2.1.2"
+description = "execnet: rapid multi-Python deployment"
+optional = true
+python-versions = ">=3.8"
+groups = ["main"]
+markers = "extra == \"dev\""
+files = [
+    {file = "execnet-2.1.2-py3-none-any.whl", hash = "sha256:67fba928dd5a544b783f6056f449e5e3931a5c378b128bc18501f7ea79e296ec"},
+    {file = "execnet-2.1.2.tar.gz", hash = "sha256:63d83bfdd9a23e35b9c6a3261412324f964c2ec8dcd8d3c6916ee9373e0befcd"},
+]
+
+[package.extras]
+testing = ["hatch", "pre-commit", "pytest", "tox"]
+
+[[package]]
 name = "fastjsonschema"
 version = "2.21.2"
 description = "Fastest Python implementation of JSON schema"
@@ -2733,6 +2749,29 @@ packaging = ">=17.1"
 pytest = ">=6.2"
 
 [[package]]
+name = "pytest-xdist"
+version = "3.9.0"
+description = "pytest xdist plugin for distributed testing, most importantly across multiple CPUs"
+optional = true
+python-versions = ">=3.10"
+groups = ["main"]
+markers = "extra == \"dev\""
+files = [
+    {file = "pytest_xdist-3.9.0-py3-none-any.whl", hash = "sha256:e382b84c0dbd00d6183b03ca2e10a1f39778e0fadc9f36a50096417bbb577186"},
+    {file = "pytest_xdist-3.9.0.tar.gz", hash = "sha256:be6fc4abb8221993f209b7b10ff02a00c98c42b14cf891b917bd56910ac2d1c8"},
+]
+
+[package.dependencies]
+execnet = ">=2.1"
+pluggy = ">=1.2"
+pytest = ">=7.0.0"
+
+[package.extras]
+psutil = ["psutil (>=3.0)"]
+setproctitle = ["setproctitle"]
+testing = ["filelock"]
+
+[[package]]
 name = "python-dateutil"
 version = "2.9.0.post0"
 description = "Extensions to the standard Python datetime module"
@@ -3973,7 +4012,7 @@ all = ["packaging (>=24.2)", "tomli (>=1.2.1) ; python_version < \"3.11\"", "tro
 store = ["validate-pyproject-schema-store"]
 
 [extras]
-dev = ["black", "debugpy", "flake8", "flake8-pyproject", "isort", "mypy", "pytest", "pytest-rerunfailures", "python-dotenv", "responses", "ruff", "validate-pyproject"]
+dev = ["black", "debugpy", "flake8", "flake8-pyproject", "isort", "mypy", "pytest", "pytest-rerunfailures", "pytest-xdist", "python-dotenv", "responses", "ruff", "validate-pyproject"]
 medical = ["connected-components-3d", "nibabel", "scipy"]
 ml = ["albumentations", "scikit-learn", "scipy", "torch", "torchvision"]
 ocv = ["opencv-python-headless"]
@@ -3986,4 +4025,4 @@ test = ["flake8-pyproject", "pytest", "python-dotenv", "responses"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.10,<3.14"
-content-hash = "b4a6527f80c5dba8b6d4f6ee613889d478bba5f8bd4d08a2deb5f6330d39df37"
+content-hash = "701b760f8feb8db230f69c75239f8f1e53ef93bbebd4fa9f58924334d679f249"

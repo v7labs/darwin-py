@@ -2,6 +2,12 @@ name: release-checks
 run-name: Release checks
 
 # Runs from the tagged commit, so publishing is left to EVENT_release.yml on master.
+#
+# A release commit must already be on master, so "Merge to master" has run the
+# same tests and e2e suite on that exact commit. When that run is green, the
+# checks are not run again and publishing starts within a couple of minutes.
+# Only when it failed, or no run exists for the commit, are the tests and e2e
+# run here, as before.
 on:
   release:
     types: [released]
@@ -12,6 +18,11 @@ permissions:
 jobs:
   validate_tag:
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      master_checks_passed: ${{ steps.master_checks.outputs.passed }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@05e31511f85b41b11d1cf0ef85d0992719546e2c # v2.21.0
@@ -33,12 +44,46 @@ jobs:
             exit 1
           fi
 
+      # Reuse the "Merge to master" result for this exact commit. Waits for a
+      # run that is still going, since it ends sooner than a fresh one would.
+      - name: Check the "Merge to master" run for this commit
+        id: master_checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs_url="repos/$GITHUB_REPOSITORY/actions/workflows/EVENT_merge_to_master.yml/runs?event=push&branch=master&head_sha=$GITHUB_SHA&per_page=100"
+          deadline=$((SECONDS + 120 * 60))
+          while true; do
+            runs=$(gh api "$runs_url" --jq '[.workflow_runs[] | select(.head_sha == env.GITHUB_SHA)]')
+            if [[ $(jq '[.[] | select(.conclusion == "success")] | length' <<<"$runs") -gt 0 ]]; then
+              url=$(jq -r '[.[] | select(.conclusion == "success")][0].html_url' <<<"$runs")
+              echo "\"Merge to master\" passed on $GITHUB_SHA: $url"
+              echo "Reusing $url, the tests and e2e are not run again." >> "$GITHUB_STEP_SUMMARY"
+              echo "passed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [[ $(jq '[.[] | select(.status != "completed")] | length' <<<"$runs") -eq 0 ]]; then
+              echo "::warning::No green \"Merge to master\" run for $GITHUB_SHA, so the tests and e2e run here."
+              echo "passed=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if (( SECONDS > deadline )); then
+              echo "::warning::\"Merge to master\" is still running on $GITHUB_SHA after 120 minutes, so the tests and e2e run here."
+              echo "passed=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "\"Merge to master\" is still running on $GITHUB_SHA, waiting."
+            sleep 60
+          done
+
   run_tests:
     needs: validate_tag
+    if: needs.validate_tag.outputs.master_checks_passed != 'true'
     uses: ./.github/workflows/JOB_tests.yml
 
   run_e2e:
     needs: validate_tag
+    if: needs.validate_tag.outputs.master_checks_passed != 'true'
     permissions:
       id-token: write
       contents: read
@@ -47,12 +92,21 @@ jobs:
       E2E_API_KEY: ${{ secrets.E2E_API_KEY }}
       E2E_ENVIRONMENT: ${{ secrets.E2E_ENVIRONMENT }}
       E2E_TEAM: ${{ secrets.E2E_TEAM }}
+      E2E_API_KEY_WINDOWS: ${{ secrets.E2E_API_KEY_WINDOWS }}
+      E2E_TEAM_WINDOWS: ${{ secrets.E2E_TEAM_WINDOWS }}
       E2E_VIDEO_AWS_ROLE: ${{ secrets.E2E_VIDEO_AWS_ROLE }}
       E2E_STORAGE_NAME: ${{ secrets.E2E_STORAGE_NAME }}
       E2E_STORAGE_REGION: ${{ secrets.E2E_STORAGE_REGION }}
 
   start_publish:
-    needs: [run_tests, run_e2e]
+    needs: [validate_tag, run_tests, run_e2e]
+    # The checks are skipped when master already passed them, so publish when
+    # they were skipped for that reason or when they ran and passed.
+    if: >-
+      !cancelled() &&
+      needs.validate_tag.result == 'success' &&
+      (needs.validate_tag.outputs.master_checks_passed == 'true' ||
+       (needs.run_tests.result == 'success' && needs.run_e2e.result == 'success'))
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -70,7 +124,7 @@ jobs:
         run: gh workflow run EVENT_release.yml -R "$GITHUB_REPOSITORY" --ref master -f tag="$TAG" -f sha="$GITHUB_SHA"
 
   notify_failed_checks:
-    needs: [start_publish]
+    needs: [validate_tag, run_tests, run_e2e, start_publish]
     if: failure()
     uses: ./.github/workflows/JOB_slack_message.yml
     secrets: inherit

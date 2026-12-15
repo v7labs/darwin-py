@@ -21,6 +21,7 @@ import darwin.datatypes as dt
 from darwin.dataset.release import Release, ReleaseStatus
 from darwin.exceptions import DarwinException
 from e2e_tests.objects import ConfigValues, E2EDataset
+from e2e_tests.setup_tests import run_tag
 
 
 @dataclass
@@ -39,7 +40,7 @@ SERVER_WAIT_TIME = 10
 def new_dataset() -> E2EDataset:
     """Create a new dataset via darwin cli and return the dataset object, complete with teardown"""
     uuid_str = str(uuid.uuid4())
-    new_dataset_name = "test_dataset_" + uuid_str
+    new_dataset_name = f"test_dataset_{run_tag()}_{uuid_str}"
     result = run_cli_command(f"darwin dataset create {new_dataset_name}")
     assert_cli(result, 0)
     id_raw = re.findall(r"datasets[/\\+](\d+)", result.stdout)
@@ -240,7 +241,11 @@ def export_release(
         f"{base_url}/api/v2/teams/{team_slug}/datasets/{dataset_slug}/exports"
     )
     ready = False
+    # An export that never completes fails the test instead of hanging the run.
+    deadline = time.time() + 600
     while not ready:
+        if time.time() > deadline:
+            raise TimeoutError(f"Export {release_name} did not complete in 10 minutes")
         sleep(5)
         print("Trying to get release...")
         response = requests.get(list_export_url, headers=headers)
