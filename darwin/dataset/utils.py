@@ -271,8 +271,11 @@ def exhaust_generator(
                 "annotations": [ ... ]
             }
     """
+    from darwin.client import use_announced_waits
+
     successes = []
     errors = []
+    use_announced_waits({})
     if multi_processed:
         progress_bar: ProgressBar = ProgressBar(total=count)
         responses = []
@@ -283,8 +286,12 @@ def exhaust_generator(
         if worker_count is None:
             worker_count = mp.cpu_count()
 
-        with Live(progress_bar):
-            with mp.Pool(worker_count) as pool:
+        with Live(progress_bar), mp.Manager() as manager:
+            with mp.Pool(
+                worker_count,
+                initializer=use_announced_waits,
+                initargs=(manager.dict(),),
+            ) as pool:
                 for f in progress:
                     responses.append(pool.apply_async(_f, args=(f,), callback=update))
                 pool.close()

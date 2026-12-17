@@ -1,3 +1,5 @@
+import multiprocessing as mp
+from functools import partial
 from pathlib import Path
 from typing import Callable, List
 from unittest.mock import MagicMock
@@ -8,7 +10,8 @@ import responses
 from darwin.dataset import download_manager as dm
 from darwin.datatypes import AnnotationClass, AnnotationFile, Slot, SourceFile
 from tests.fixtures import *
-from darwin.client import Client
+from darwin.client import Client, _announce_wait
+from darwin.dataset.utils import exhaust_generator
 from darwin.exceptions import MediaNotReady
 from darwin.config import Config
 
@@ -445,11 +448,13 @@ def test__check_for_duplicate_local_filepaths_multiple_duplicates(capsys):
     assert "path/to/file3.jpg is duplicated 3 times" in captured.out
 
 
-FRAME_URL = "http://localhost/api/v2/teams/t/files/f/sections/0"
+FILE_URL = "http://localhost/api/v2/teams/t/files/f"
+FRAME_URL = f"{FILE_URL}/sections/0"
 
 
 @pytest.fixture
 def sleeps(monkeypatch) -> List[float]:
+    monkeypatch.setattr("darwin.client._announced_waits", {})
     slept: List[float] = []
     monkeypatch.setattr("time.sleep", slept.append)
     monkeypatch.setattr("time.monotonic", lambda: sum(slept))
@@ -477,9 +482,61 @@ def test_download_image_waits_retry_after_for_frame_being_prepared(
     assert path.read_bytes() == b"frame"
     assert sleeps == [7, 1, 1]
     assert (
-        f"Waiting for {FRAME_URL} to be prepared, retry in 7s"
-        in capsys.readouterr().out
+        f"Waiting for {FILE_URL} to be prepared, retry in 7s" in capsys.readouterr().out
     )
+
+
+@pytest.mark.usefixtures("file_read_write_test")
+@responses.activate
+def test_waiting_is_printed_once_per_file_not_per_frame(
+    darwin_client: Client, tmp_path: Path, sleeps: List[float], capsys
+) -> None:
+    for index in range(3):
+        url = f"{FILE_URL}/sections/{index}"
+        responses.add(responses.GET, url, status=503, headers={"Retry-After": "5"})
+        responses.add(responses.GET, url, status=200, body=b"frame")
+
+    for index in range(3):
+        dm._download_image(
+            f"{FILE_URL}/sections/{index}", tmp_path / f"{index}.png", darwin_client
+        )
+
+    assert capsys.readouterr().out.count("Waiting for") == 1
+
+
+@pytest.mark.usefixtures("file_read_write_test")
+@responses.activate
+def test_each_pull_announces_a_file_being_prepared_again(
+    darwin_client: Client, tmp_path: Path, sleeps: List[float], capsys
+) -> None:
+    for _ in range(2):
+        responses.add(
+            responses.GET, FRAME_URL, status=503, headers={"Retry-After": "5"}
+        )
+        responses.add(responses.GET, FRAME_URL, status=200, body=b"frame")
+
+    for pull in range(2):
+        task = partial(
+            dm._download_image, FRAME_URL, tmp_path / f"{pull}.png", darwin_client
+        )
+        exhaust_generator(iter([task]), 1, multi_processed=False)
+
+    assert capsys.readouterr().out.count("Waiting for") == 2
+
+
+def _announce_once_all_workers_wait(barrier) -> None:
+    barrier.wait()
+    _announce_wait(FILE_URL, 5.0)
+
+
+def test_a_file_being_prepared_is_announced_once_across_pool_workers(capfd) -> None:
+    with mp.Manager() as manager:
+        barrier = manager.Barrier(4)
+        tasks = [partial(_announce_once_all_workers_wait, barrier) for _ in range(4)]
+
+        exhaust_generator(iter(tasks), len(tasks), multi_processed=True, worker_count=4)
+
+    assert capfd.readouterr().out.count("Waiting for") == 1
 
 
 @pytest.mark.usefixtures("file_read_write_test")
