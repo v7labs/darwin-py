@@ -562,11 +562,15 @@ def _fetch_multiple_files(
 def _write_file(
     path: Path, response: requests.Response, transform_file_function=None
 ) -> None:
-    with open(str(path), "wb") as file:
-        for chunk in response:
-            file.write(chunk)
-    if transform_file_function is not None:
-        transform_file_function(path)
+    # A subsequent pull treats an existing destination as a completed download.
+    with TemporaryDirectory(prefix=".darwin-download-", dir=path.parent) as tmp:
+        temporary_path = Path(tmp) / path.name
+        with temporary_path.open("wb") as file:
+            for chunk in response:
+                file.write(chunk)
+        if transform_file_function is not None:
+            transform_file_function(temporary_path)
+        temporary_path.replace(path)
 
 
 def _rg16_to_grayscale(path):

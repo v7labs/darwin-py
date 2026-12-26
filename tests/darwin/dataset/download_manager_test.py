@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 
 import pytest
 import responses
+from requests.exceptions import ChunkedEncodingError
 
 from darwin.dataset import download_manager as dm
 from darwin.datatypes import AnnotationClass, AnnotationFile, Slot, SourceFile
@@ -11,6 +12,48 @@ from tests.fixtures import *
 from darwin.client import Client
 from darwin.exceptions import MediaNotReady
 from darwin.config import Config
+
+
+def test_download_image_retries_after_interrupted_stream(tmp_path: Path) -> None:
+    url = "https://example.com/image.png"
+    path = tmp_path / "image.png"
+
+    def interrupted_body():
+        yield b"partial"
+        raise ChunkedEncodingError("connection closed during download")
+
+    failed = MagicMock(headers={"Content-Type": "image/png"})
+    failed.__iter__.return_value = interrupted_body()
+    complete = MagicMock(headers={"Content-Type": "image/png"})
+    complete.__iter__.return_value = iter([b"complete ", b"image"])
+    client = MagicMock(spec=Client)
+    client._get_raw_from_full_url.side_effect = [failed, complete]
+
+    with pytest.raises(ChunkedEncodingError):
+        dm._download_image(url, path, client)
+
+    # A second pull must download the missing image instead of skipping it.
+    dm._download_image(url, path, client)
+    assert path.read_bytes() == b"complete image"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_write_file_preserves_destination_if_transform_fails(tmp_path: Path) -> None:
+    path = tmp_path / "frame.png"
+    path.write_bytes(b"original frame")
+    response = MagicMock()
+    response.__iter__.return_value = iter([b"new frame"])
+
+    def fail_transform(frame: Path) -> None:
+        assert frame.suffix == ".png"
+        assert frame.read_bytes() == b"new frame"
+        raise ValueError("frame conversion failed")
+
+    with pytest.raises(ValueError, match="frame conversion failed"):
+        dm._write_file(path, response, fail_transform)
+
+    assert path.read_bytes() == b"original frame"
+    assert list(tmp_path.iterdir()) == [path]
 
 
 @pytest.fixture
