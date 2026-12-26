@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from darwin.dataset import json_formatter as formatter
 from darwin.dataset.release import Release, ReleaseStatus
 from darwin.dataset.download_manager import download_all_images_from_annotations
 from darwin.dataset.json_formatter import PrettyPrintError
@@ -248,9 +249,8 @@ def test_failed_trace_edit_retains_annotation_bytes(tmp_path):
     progress, _ = download_all_images_from_annotations(
         _MediaClient(), path.parent, images, pretty_print=True
     )
-    with patch(
-        "darwin.dataset.json_formatter.os.replace", side_effect=OSError("disk full")
-    ):
+    with patch.object(formatter, "os", wraps=formatter.os) as formatter_os:
+        formatter_os.replace.side_effect = OSError("disk full")
         with pytest.raises(PrettyPrintError, match="disk full"):
             progress()[0]()
     assert path.read_bytes() == original
@@ -297,8 +297,6 @@ def test_group_reports_every_download_failure(tmp_path, multi_processed):
 
 @pytest.mark.usefixtures("file_read_write_test")
 def test_pull_propagates_trace_formatting_error(remote_dataset):
-    import darwin.dataset.json_formatter as formatter
-
     with zipfile.ZipFile("tests/dataset_with_properties.zip") as archive:
         original = archive.read("ferrari-laferrari.json")
     release = Release(
@@ -337,10 +335,13 @@ def test_pull_propagates_trace_formatting_error(remote_dataset):
         patch.object(
             remote_dataset.client, "_get_raw_from_full_url", return_value=response
         ),
-        patch.object(formatter.os, "replace", side_effect=fail_trace_replace),
-        pytest.raises(PrettyPrintError, match="trace disk full"),
+        patch.object(formatter, "os", wraps=formatter.os) as formatter_os,
     ):
-        remote_dataset.pull(release=release, pretty_print=True, multi_processed=False)
+        formatter_os.replace.side_effect = fail_trace_replace
+        with pytest.raises(PrettyPrintError, match="trace disk full"):
+            remote_dataset.pull(
+                release=release, pretty_print=True, multi_processed=False
+            )
     assert len(replacements) == 2
     output = next(
         (remote_dataset.local_releases_path / release.name / "annotations").glob(
