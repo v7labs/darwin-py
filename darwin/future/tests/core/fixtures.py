@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import List
 from uuid import uuid4
 
-import orjson as json
+import meteorjson as json
 import pytest
 
 from darwin.future.core.client import ClientCore, DarwinConfig

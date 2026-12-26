@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
 
-import orjson
+import meteorjson
 import pytest
 
 import darwin.dataset.json_formatter as formatter
@@ -270,7 +270,7 @@ def _native_roundtrip(path, annotation_file):
     for frame in frames:
         exported = build_image_annotation(frame, "Test team")
         output = path.with_name("roundtrip.json")
-        output.write_bytes(orjson.dumps(exported))
+        output.write_bytes(meteorjson.dumps(exported))
         parsed = parse_darwin_json(output)
         assert parsed is not None
         results.append((exported, parsed.annotations, parsed.slots))

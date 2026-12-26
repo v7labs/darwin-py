@@ -7,16 +7,29 @@ on:
   pull_request_review:
     types: [submitted, dismissed]
 
-permissions:
-  actions: write
-
-# One re-run job at a time for each pull request. A newer review replaces one that is still waiting.
-concurrency:
-  group: independent-approval-rerun-${{ github.event.pull_request.number }}
+permissions: {}
 
 jobs:
   rerun:
-    if: github.event.pull_request.user.login == 'github-v7labs'
+    name: Re-run independent approval
+    # On a push V7 Reviewer dismisses its approval of the previous commit. That approval never counted for the head
+    # commit, so a re-run only fails again. A person's approval of an older commit does count: keep re-running for it.
+    # A closed pull request needs no check: its gate run may be gone, and it cannot be reopened once merged.
+    # Only Cortex pull requests: independent-approval.yml skips the others, and a skipped check needs no re-run.
+    if: >-
+      github.event.pull_request.user.login == 'github-v7labs'
+      && github.event.pull_request.state == 'open'
+      && (
+        github.event.action != 'dismissed'
+        || github.event.review.commit_id == github.event.pull_request.head.sha
+        || !contains(fromJSON('["v7-reviewer", "v7-reviewer[bot]"]'), github.event.review.user.login)
+      )
+    # One re-run job at a time for each pull request. A newer review replaces one that is still waiting.
+    # On the job, not the workflow, so a skipped run can't replace a waiting one.
+    concurrency:
+      group: independent-approval-rerun-${{ github.event.pull_request.number }}
+    permissions:
+      actions: write # gh run rerun and gh run cancel on the independent-approval runs
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -27,24 +40,67 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           # Two pull requests can share a head commit; the check's run-name holds its pull request number.
-          id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow independent-approval.yml --event pull_request_target \
-            --commit "$HEAD_SHA" --limit 20 --json databaseId,displayTitle \
-            --jq "[.[] | select(.displayTitle == \"independent-approval #$PR_NUMBER\")][0].databaseId // empty")
-          if [ -z "$id" ]; then
-            echo "No independent-approval run for $HEAD_SHA yet"
-            exit 0
-          fi
-          # GitHub rejects a re-run while the run is going, and that run may have read the reviews before this one.
-          # Wait for it, then re-run, so this review is always evaluated.
-          for attempt in 1 2 3; do
-            for _ in $(seq 60); do
-              status=$(gh run view "$id" -R "$GITHUB_REPOSITORY" --json status --jq .status)
-              [ "$status" = completed ] && break
-              sleep 10
+          # A draft gets a run when opened and another when marked ready. Re-run all of them, or the older one
+          # keeps the failure it got before any review.
+          retry() {
+            for _ in 1 2 3; do
+              "$@" && return 0
+              sleep 5
             done
-            if gh run rerun "$id" -R "$GITHUB_REPOSITORY"; then
-              exit 0
-            fi
-            echo "Re-run $attempt of run $id was rejected; waiting for it to finish again"
+            return 1
+          }
+          gate_runs() {
+            ids=$(retry gh api --paginate \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/independent-approval.yml/runs?head_sha=$HEAD_SHA&event=pull_request_target&per_page=100" \
+              --jq ".workflow_runs[] | select(.display_title == \"independent-approval #$PR_NUMBER\") | .id")
+            # Not piped: the step has no pipefail, so a failed lookup would read as no runs. A failed attempt can
+            # leave a partial list before the retry, hence the de-duplication.
+            ids=$(printf '%s\n' "$ids" | sort -u)
+          }
+          gate_runs
+          # The run of a new push can take a few seconds to appear.
+          for _ in 1 2 3 4 5 6; do
+            [ -n "$ids" ] && break
+            sleep 10
+            gate_runs
           done
-          exit 1
+          # GitHub deletes workflow runs after a while (about 16 days here). A pull request with no new event since
+          # then has no run left to re-run, so no check would read this review. Fail, so the review is not lost.
+          if [ -z "$ids" ]; then
+            echo "::error::No independent-approval run for $HEAD_SHA. After a push in the last few minutes, wait: the check reads this review when it starts. Else GitHub deleted the run (it keeps runs about 16 days): edit the pull request title or description (for example, add a space) to start the check again. Close and reopen also works, but it starts all CI again."
+            exit 1
+          fi
+          # The runs queue in one concurrency group, so re-runs don't cancel each other.
+          busy=""
+          left=""
+          for id in $ids; do
+            status=$(retry gh run view "$id" -R "$GITHUB_REPOSITORY" --json status --jq .status) || status=unknown
+            case "$status" in
+              # Not started yet, so it will read this review when it starts.
+              queued | pending | waiting | requested) ;;
+              completed) retry gh run rerun "$id" -R "$GITHUB_REPOSITORY" || left="$left $id" ;;
+              # Going, or unknown: it may have read the reviews before this one.
+              *)
+                busy="$busy $id"
+                left="$left $id"
+                ;;
+            esac
+          done
+          # Cancel every run still going before waiting on any, so a timeout leaves them red, not green on old reviews.
+          for id in $busy; do
+            retry gh run cancel "$id" -R "$GITHUB_REPOSITORY" || true
+          done
+          # Re-run the rest in turn against one deadline, so one stuck run can't use up the time of the others.
+          deadline=$((SECONDS + 600))
+          while [ -n "$left" ] && [ "$SECONDS" -lt "$deadline" ]; do
+            sleep 10
+            still=""
+            for id in $left; do
+              gh run rerun "$id" -R "$GITHUB_REPOSITORY" || still="$still $id"
+            done
+            left=$still
+          done
+          if [ -n "$left" ]; then
+            echo "::error::Could not re-run independent-approval runs$left. Re-run them from the Actions tab."
+            exit 1
+          fi

@@ -13,7 +13,7 @@ license = "MIT"
 name = "darwin-py"
 readme = "README.md"
 repository = "https://github.com/v7labs/darwin-py"
-version = "3.7.0"
+version = "3.7.2"
 [[tool.poetry.packages]]
 include = "darwin"
 
@@ -66,9 +66,13 @@ deprecation = "^2.1.0"
 humanize = "^4.4.0"
 json-stream = "^2.3.2"
 jsonschema = "^4.0.0"
+# Exact pin: meteorjson is a temporary fork, so each new version is reviewed before darwin-py ships it.
+meteorjson = "3.13.0"
 numpy = ">=1.26.4,<3"
-orjson = "^3.8.5"
-pillow = "^12.1.1"
+pillow = [
+    { version = "^12.1.1", python = ">=3.10,<3.11" },
+    { version = "^13.0.0", python = ">=3.11" },
+]
 pydantic = "^2.0.0"
 python = ">=3.10,<3.14"
 pyyaml = "^6.0.1"
@@ -83,7 +87,7 @@ tenacity = "^8.5.0"
 natsort = "^8.4.0"
 
 [tool.poetry.extras]
-dev = [ "black", "isort", "flake8", "mypy", "debugpy", "responses", "pytest", "flake8-pyproject", "pytest-rerunfailures", "ruff", "validate-pyproject", "python-dotenv",]
+dev = [ "black", "isort", "flake8", "mypy", "debugpy", "responses", "pytest", "flake8-pyproject", "pytest-rerunfailures", "pytest-xdist", "ruff", "validate-pyproject", "python-dotenv",]
 medical = [ "nibabel", "connected-components-3d", "scipy",]
 ml = [ "torch", "torchvision", "scikit-learn", "albumentations", "scipy",]
 ocv = [ "opencv-python-headless",]
@@ -191,6 +195,10 @@ version = "4.11.0.86"
 [tool.poetry.dependencies.pytest-rerunfailures]
 optional = true
 version = "^12.0"
+
+[tool.poetry.dependencies.pytest-xdist]
+optional = true
+version = "^3.6.1"
 
 [tool.poetry.dependencies.ruff]
 optional = true

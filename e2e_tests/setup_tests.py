@@ -1,6 +1,9 @@
 import base64
 import random
+import re
 import string
+from datetime import datetime, timedelta, timezone
+from os import environ
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import List, Literal, Optional, Dict
@@ -169,6 +172,42 @@ def generate_random_string(
     return "".join(random.choice(alphabet) for i in range(length))
 
 
+def run_tag() -> str:
+    """
+    The tag in the names of this run's datasets, such as r261215ab3k: the UTC
+    date and four random characters. The e2e workflow runs one leg per OS at
+    the same time in the same team, and other workflows can overlap them, so
+    teardown only removes datasets carrying its own tag, or leftovers no live
+    run can still be using. The pytest-xdist controller sets it before its
+    workers start, and they inherit it through the environment.
+    """
+    tag = environ.get("E2E_RUN_TAG")
+    if not tag:
+        tag = f"r{datetime.now(timezone.utc):%y%m%d}{generate_random_string(4)}"
+        environ["E2E_RUN_TAG"] = tag
+    return tag
+
+
+_TAGGED_DATASET_NAME = re.compile(r"^test_dataset_r(\d{6})[a-z0-9]{4}_")
+
+
+def is_dataset_to_tear_down(name: str) -> bool:
+    """
+    True for this run's datasets, and for leftovers that no live run can still
+    be using: untagged ones from before run tags, and ones tagged before
+    yesterday (UTC). Other runs' current datasets are left alone.
+    """
+    if not name.startswith("test_dataset_"):
+        return False
+    if name.startswith(f"test_dataset_{run_tag()}_"):
+        return True
+    tagged = _TAGGED_DATASET_NAME.match(name)
+    if tagged is None:
+        return True
+    yesterday = datetime.now(timezone.utc) - timedelta(days=1)
+    return tagged.group(1) < f"{yesterday:%y%m%d}"
+
+
 def create_dataset(prefix: str, config: ConfigValues) -> E2EDataset:
     """
     Create a randomised new dataset, and return its minimal info for reference
@@ -185,7 +224,7 @@ def create_dataset(prefix: str, config: ConfigValues) -> E2EDataset:
     E2EDataset
         The minimal info about the created dataset
     """
-    name = f"test_dataset_{prefix}_{generate_random_string(4)}"
+    name = f"test_dataset_{run_tag()}_{prefix}_{generate_random_string(4)}"
     host, api_key = config.server, config.api_key
     url = f"{host}/api/datasets"
 
@@ -384,7 +423,8 @@ def delete_annotation_class(id: str, config: ConfigValues) -> None:
             None,
             api_key,
         )
-        if not response.ok:
+        # 404: another e2e run sharing the team deleted it first. It is gone either way.
+        if not response.ok and response.status_code != 404:
             raise E2EException(
                 f"Failed to delete annotation class {id} - {response.status_code} - {response.text}"
             )
@@ -408,7 +448,8 @@ def delete_item_level_property(id: str, config: ConfigValues) -> None:
     url = f"{host}/api/v2/teams/{team_slug}/properties/{id}"
     try:
         response = api_call("delete", url, None, api_key)
-        if not response.ok:
+        # 404: another e2e run sharing the team deleted it first. It is gone either way.
+        if not response.ok and response.status_code != 404:
             raise E2EException(
                 f"Failed to delete item-level property {id} - {response.status_code} - {response.text}"
             )
@@ -735,7 +776,7 @@ def delete_workflows(config: ConfigValues) -> List:
         for item in items:
             if not item["dataset"]:
                 continue
-            if not item["dataset"]["name"].startswith("test_dataset_"):
+            if not is_dataset_to_tear_down(item["dataset"]["name"]):
                 continue
             new_item = {"name": item["name"], "stages": item["stages"]}
             for stage in new_item["stages"]:
@@ -789,7 +830,7 @@ def delete_general_datasets(config: ConfigValues) -> List:
     if response.ok:
         items = response.json()
         for item in items:
-            if not item["name"].startswith("test_dataset_"):
+            if not is_dataset_to_tear_down(item["name"]):
                 continue
             url = f"{host}/api/datasets/{item['id']}/archive"
             response = api_call("put", url, None, api_key)
