@@ -10,7 +10,7 @@ import numpy as np
 try:
     from numpy.typing import NDArray
 except ImportError:
-    NDArray = Any  # type:ignore # noqa F821
+    NDArray = Any  # type: ignore # noqa F821
 from PIL import Image
 from upolygon import draw_polygon
 
@@ -484,9 +484,9 @@ def export(
             image.putpalette(rgb_colours)
             image = image.convert("RGB")
         elif mode == "grey":
-            for value, colour in enumerate(palette.values()):
-                mask = np.where(mask == value, colour, mask)
-            image = Image.fromarray(mask)
+            # Map in one step: a grey level can equal the index of another class
+            grey_levels = np.array(list(palette.values()), dtype=np.uint8)
+            image = Image.fromarray(grey_levels[mask])
         else:
             image = Image.fromarray(mask)
         image.save(outfile)
