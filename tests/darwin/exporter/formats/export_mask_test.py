@@ -13,7 +13,7 @@ from PIL import Image
 try:
     from numpy.typing import NDArray
 except ImportError:
-    NDArray = Any  # type:ignore # noqa F821
+    NDArray = Any  # type: ignore # noqa F821
 
 from darwin import datatypes as dt
 from darwin.exporter.formats.mask import (
@@ -720,6 +720,42 @@ def test_export(
                     assert expected.getpixel((x, y)) == test_output.getpixel(
                         (x, y)
                     ), f"Pixel {x},{y} is different"
+
+
+@pytest.mark.parametrize("num_classes", [3, 16, 80, 253])
+def test_grey_masks_match_class_mapping(tmp_path: Path, num_classes: int) -> None:
+    names = [f"class_{i:03d}" for i in range(1, num_classes + 1)]
+    masks = [
+        dt.Annotation(dt.AnnotationClass(name, "mask"), {}, id=name, slot_names=["0"])
+        for name in names
+    ]
+    raster_layer = dt.Annotation(
+        dt.AnnotationClass("__raster_layer__", "raster_layer"),
+        {
+            # One background pixel, then one pixel per class
+            "dense_rle": [v for i in range(num_classes + 1) for v in (i, 1)],
+            "mask_annotation_ids_mapping": {n: i for i, n in enumerate(names, 1)},
+            "total_pixels": num_classes + 1,
+        },
+        id="raster_layer",
+        slot_names=["0"],
+    )
+    annotation_file = dt.AnnotationFile(
+        path=Path("image.json"),
+        filename="image.png",
+        annotation_classes={mask.annotation_class for mask in masks},
+        annotations=[*masks, raster_layer],
+        image_height=1,
+        image_width=num_classes + 1,
+    )
+
+    export([annotation_file], tmp_path, "grey")
+
+    with open(tmp_path / "class_mapping.csv") as f:
+        rows = list(csv.DictReader(f))
+    pixels = np.array(Image.open(tmp_path / "masks" / "image.png"))[0].tolist()
+    assert [row["class_name"] for row in rows] == ["__background__", *names]
+    assert pixels == [int(row["class_color"]) for row in rows]
 
 
 def test_class_mappings_preserved_on_large_export(tmpdir) -> None:
