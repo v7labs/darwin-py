@@ -221,6 +221,7 @@ def _handle_polygon(
         logger.error(
             f"An unexpected error occured while exporting annotation at index {annotation_index}."
         )
+        return False
 
     return True
 
